@@ -1,0 +1,51 @@
+Hardware Components and Their Functions
+
+1. ESP32 Development Board
+
+The ESP32 is the main controller of the project. It collects sensor data, processes battery parameters and controls the buzzer, LED and MOSFET.
+
+2. INA226 Current and Voltage Sensor
+
+The INA226 measures battery bus voltage and current. It communicates with the ESP32 through the I2C protocol.
+
+3. DS18B20 Temperature Sensor
+
+The DS18B20 measures temperature using the 1-Wire communication protocol. It helps identify abnormal temperature conditions.
+
+4. IRLZ44N MOSFET
+
+The IRLZ44N is used as an electronic switching device. It helps disconnect the low-voltage demonstration load when a fault is detected.
+
+5. OLED Display
+
+The OLED display shows battery monitoring information such as voltage, current and temperature.
+
+6. Buzzer
+
+The buzzer produces an audible warning when abnormal battery conditions are detected.
+
+7. LED
+
+The LED provides a visual indication of warning or fault conditions.
+
+8. Battery Pack (3S)
+
+The 3S battery pack acts as the power source for the demonstration system.
+
+9. Battery Management System (BMS)
+
+The BMS provides battery-pack protection and monitoring functions. It is used alongside the proposed monitoring system.
+
+10. Fuse
+
+The fuse provides protection against excessive current by interrupting the circuit when its rated current is exceeded.
+
+11. Buck Converter
+
+The buck converter reduces the input DC voltage to a suitable lower voltage for the electronic components.
+
+12. Breadboard and Jumper Wires
+
+These are used to connect the components and build the prototype circuit during development.
+
+Note: This is an educational prototype. It is not a certified electric vehicle battery protection system.
