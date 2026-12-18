@@ -1,0 +1,241 @@
+#include <Wire.h>
+#include <INA226_WE.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+
+// ESP32 pins
+#define SDA_PIN       21
+#define SCL_PIN       22
+#define TEMP_PIN       4
+#define BUZZER_PIN    25
+#define MOSFET_PIN    26
+
+// I2C addresses
+#define INA226_ADDRESS 0x40
+#define OLED_ADDRESS   0x3C
+
+// OLED settings
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+
+// Temperature thresholds (prototype settings)
+#define TEMP_WARNING  45.0
+#define TEMP_CRITICAL 55.0
+
+// 3S battery thresholds
+#define LOW_BATTERY_VOLTAGE  9.6
+#define HIGH_BATTERY_VOLTAGE 12.6
+
+// Your buzzer module is assumed active LOW.
+// Change to false if it sounds with HIGH.
+#define BUZZER_ACTIVE_LOW true
+
+INA226_WE ina226 = INA226_WE(INA226_ADDRESS);
+
+Adafruit_SSD1306 display(
+  SCREEN_WIDTH,
+  SCREEN_HEIGHT,
+  &Wire,
+  -1
+);
+
+OneWire oneWire(TEMP_PIN);
+DallasTemperature tempSensor(&oneWire);
+
+bool inaReady = false;
+bool oledReady = false;
+
+void buzzerOn() {
+  digitalWrite(
+    BUZZER_PIN,
+    BUZZER_ACTIVE_LOW ? LOW : HIGH
+  );
+}
+
+void buzzerOff() {
+  digitalWrite(
+    BUZZER_PIN,
+    BUZZER_ACTIVE_LOW ? HIGH : LOW
+  );
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(BUZZER_PIN, OUTPUT);
+  buzzerOff();
+
+  // Keep MOSFET output disabled in this monitoring version.
+  pinMode(MOSFET_PIN, OUTPUT);
+  digitalWrite(MOSFET_PIN, LOW);
+
+  // Start I2C
+  Wire.begin(SDA_PIN, SCL_PIN);
+
+  // Start OLED
+  oledReady = display.begin(
+    SSD1306_SWITCHCAPVCC,
+    OLED_ADDRESS
+  );
+
+  if (oledReady) {
+    display.clearDisplay();
+    display.setTextColor(SSD1306_WHITE);
+    display.setTextSize(1);
+    display.setCursor(0, 10);
+    display.println("Battery Safety System");
+    display.println("Starting...");
+    display.display();
+  }
+
+  // Start temperature sensor
+  tempSensor.begin();
+
+  // Start INA226
+  inaReady = ina226.init();
+
+  if (inaReady) {
+    // Your module has an R100 shunt (0.1 ohm).
+    // This limits the usable measurement range
+    // to approximately 0.82 A.
+    ina226.setResistorRange(0.1, 0.8);
+    ina226.waitUntilConversionCompleted();
+  }
+
+  if (!inaReady) {
+    Serial.println("INA226 not detected!");
+  }
+
+  delay(1500);
+}
+
+void loop() {
+
+  float voltage = 0.0;
+  float current = 0.0;
+  float temperature = 0.0;
+
+  bool sensorError = false;
+  bool warning = false;
+  bool critical = false;
+
+  // Read INA226
+  if (inaReady) {
+    voltage = ina226.getBusVoltage_V();
+    current = ina226.getCurrent_mA() / 1000.0;
+
+    if (ina226.overflow) {
+      sensorError = true;
+    }
+  } else {
+    sensorError = true;
+  }
+
+  // Read DS18B20
+  tempSensor.requestTemperatures();
+  temperature = tempSensor.getTempCByIndex(0);
+
+  if (temperature == DEVICE_DISCONNECTED_C ||
+      temperature < -50.0 ||
+      temperature > 125.0) {
+    sensorError = true;
+  }
+
+  // Temperature risk
+  if (temperature >= TEMP_WARNING) {
+    warning = true;
+  }
+
+  if (temperature >= TEMP_CRITICAL) {
+    critical = true;
+  }
+
+  // Battery voltage risk
+  if (inaReady && voltage > 0) {
+    if (voltage <= LOW_BATTERY_VOLTAGE ||
+        voltage > HIGH_BATTERY_VOLTAGE) {
+      critical = true;
+    }
+  }
+
+  // Sensor or measurement error
+  if (sensorError) {
+    critical = true;
+  }
+
+  // Determine status
+  String status = "SAFE";
+
+  if (warning) {
+    status = "WARNING";
+  }
+
+  if (critical) {
+    status = "CRITICAL";
+  }
+
+  // Buzzer control
+  if (critical) {
+    buzzerOn();
+  } else if (warning) {
+    buzzerOn();
+  } else {
+    buzzerOff();
+  }
+
+  // Serial Monitor output
+  Serial.println("----------------------");
+
+  Serial.print("Voltage: ");
+  Serial.print(voltage, 2);
+  Serial.println(" V");
+
+  Serial.print("Current: ");
+  Serial.print(current, 3);
+  Serial.println(" A");
+
+  Serial.print("Temperature: ");
+  Serial.print(temperature, 1);
+  Serial.println(" C");
+
+  Serial.print("Status: ");
+  Serial.println(status);
+
+  // OLED display
+  if (oledReady) {
+
+    display.clearDisplay();
+    display.setTextColor(SSD1306_WHITE);
+
+    display.setTextSize(1);
+    display.setCursor(0, 0);
+    display.println("BATTERY SAFETY SYSTEM");
+
+    display.drawLine(0, 11, 127, 11, SSD1306_WHITE);
+
+    display.setCursor(0, 16);
+    display.print("Voltage: ");
+    display.print(voltage, 2);
+    display.println(" V");
+
+    display.setCursor(0, 28);
+    display.print("Current: ");
+    display.print(current, 3);
+    display.println(" A");
+
+    display.setCursor(0, 40);
+    display.print("Temp: ");
+    display.print(temperature, 1);
+    display.println(" C");
+
+    display.setCursor(0, 53);
+    display.print("Status: ");
+    display.println(status);
+
+    display.display();
+  }
+
+  delay(1000);
+}
